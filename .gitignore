@@ -1,4 +1,5 @@
 build/
+build-*/
 cmake-build-*/
 *.o
 *.a
@@ -7,3 +8,4 @@ cmake-build-*/
 CMakeCache.txt
 CMakeFiles/
 compile_commands.json
+.cache/

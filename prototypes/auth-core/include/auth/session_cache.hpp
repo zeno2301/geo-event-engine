@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
 #include <chrono>
 #include <cstddef>
 #include <list>
@@ -78,8 +79,14 @@ private:
     std::atomic<std::uint64_t> evictions_{0};
     std::atomic<std::uint64_t> expired_{0};
 
+    // The sweeper blocks on a condition_variable rather than sleeping
+    // for the whole interval: a sleeping thread cannot observe stop_,
+    // which made the destructor block for up to sweep_interval at
+    // shutdown. FIXED — see tests/test_core.cpp (regression test).
     std::thread sweeper_;
-    std::atomic<bool> stop_{false};
+    mutable std::mutex sweep_mutex_;
+    mutable std::condition_variable sweep_cv_;
+    bool stop_ = false;
 };
 
 } // namespace auth
