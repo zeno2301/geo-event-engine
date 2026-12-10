@@ -1,4 +1,6 @@
 #include <cassert>
+#include <chrono>
+#include <thread>
 #include <iostream>
 #include <vector>
 
@@ -52,6 +54,29 @@ int main() {
     assert(gateway.authorize("tok-1", "docs", "read").allowed);
     assert(!gateway.authorize("tok-1", "docs", "delete").allowed);
     assert(!gateway.authorize("nope", "docs", "read").allowed);
+
+    // --- Regression: destructor must not block for sweep_interval ---
+    // The sweeper used to sleep_for(interval) with no way to interrupt,
+    // so a warm cache blocked shutdown for up to 30 s by default. With
+    // the condition_variable it must return almost immediately.
+    {
+        const auto started = std::chrono::steady_clock::now();
+        {
+            SessionCache slow_cache(1000, 16, std::chrono::seconds{5});
+            // Let the sweeper enter its wait before destroying.
+            std::this_thread::sleep_for(std::chrono::milliseconds{100});
+            Session t;
+            t.token = "tok-slow";
+            t.user_id = "u-slow";
+            t.created_at = std::chrono::steady_clock::now();
+            t.expires_at = t.created_at + std::chrono::minutes{5};
+            slow_cache.put(t);
+        }
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        assert(ms < 1000 && "destructor blocked on the sweeper thread");
+        std::cout << "destructor returned in " << ms << " ms (sweep interval 5000 ms)\n";
+    }
 
     std::cout << "All tests passed\n";
     return 0;

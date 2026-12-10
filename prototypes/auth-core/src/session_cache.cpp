@@ -27,15 +27,21 @@ SessionCache::SessionCache(std::size_t capacity, std::size_t shards,
     for (std::size_t i = 0; i < n; ++i) shards_.push_back(std::make_unique<Shard>());
 
     sweeper_ = std::thread([this, sweep_interval] {
-        while (!stop_.load(std::memory_order_relaxed)) {
-            std::this_thread::sleep_for(sweep_interval);
-            if (!stop_.load(std::memory_order_relaxed)) sweep_expired();
+        std::unique_lock lock(sweep_mutex_);
+        while (!sweep_cv_.wait_for(lock, sweep_interval, [this] { return stop_; })) {
+            lock.unlock();
+            sweep_expired();       // does its own per-shard locking
+            lock.lock();
         }
     });
 }
 
 SessionCache::~SessionCache() {
-    stop_.store(true, std::memory_order_relaxed);
+    {
+        std::lock_guard lock(sweep_mutex_);
+        stop_ = true;
+    }
+    sweep_cv_.notify_all();
     if (sweeper_.joinable()) sweeper_.join();
 }
 
