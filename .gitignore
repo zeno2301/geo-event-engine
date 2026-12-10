@@ -1,0 +1,9 @@
+build/
+cmake-build-*/
+*.o
+*.a
+*.so
+*.so.*
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json

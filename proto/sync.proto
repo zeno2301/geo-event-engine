@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package auth.sync.v1;
+
+service AccountSync {
+  rpc PushUsers(PushUsersRequest) returns (PushUsersResponse);
+  rpc PullUsers(PullUsersRequest) returns (PullUsersResponse);
+  rpc PushRoles(PushRolesRequest) returns (PushRolesResponse);
+  rpc PullRoles(PullRolesRequest) returns (PullRolesResponse);
+}
+
+message User {
+  string id = 1;
+  string login = 2;
+  string display_name = 3;
+  string department = 4;
+  bool active = 5;
+  repeated string role_ids = 6;
+}
+
+message Role {
+  string id = 1;
+  string name = 2;
+  repeated string permissions = 3;  // "resource:action", "*" = wildcard
+}
+
+message PushUsersRequest { repeated User users = 1; }
+message PushUsersResponse { int32 accepted = 1; int32 rejected = 2; }
+message PullUsersRequest { string since_rfc3339 = 1; }
+message PullUsersResponse { repeated User users = 1; }
+message PushRolesRequest { repeated Role roles = 1; }
+message PushRolesResponse { int32 accepted = 1; }
+message PullRolesRequest {}
+message PullRolesResponse { repeated Role roles = 1; }
