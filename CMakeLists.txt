@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
-project(geo-event-engine CXX)
+project(geo_event_engine CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+# The engine requires C++20 for std::jthread / std::stop_token.
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -9,37 +10,47 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_library(auth_core
-  src/session_cache.cpp
-  src/permission_engine.cpp
-  src/auth_gateway.cpp
-  src/sync_client.cpp
+option(GEO_WERROR "Treat warnings as errors" OFF)
+option(GEO_SANITIZE "Build with ASan+UBSan" OFF)
+option(GEO_BUILD_AUTH_CORE "Also build the auth-core prototype" OFF)
+
+add_library(geo_core
+  src/geometry.cpp
+  src/event.cpp
+  src/spatial_index.cpp
+  src/geo_engine.cpp
+  src/http_server.cpp
+  src/api.cpp
 )
-target_include_directories(auth_core PUBLIC include)
-target_compile_options(auth_core PRIVATE -Wall -Wextra -Wpedantic)
+target_include_directories(geo_core PUBLIC include)
+target_compile_options(geo_core PRIVATE -Wall -Wextra -Wpedantic)
 
 find_package(Threads REQUIRED)
-target_link_libraries(auth_core PUBLIC Threads::Threads)
+target_link_libraries(geo_core PUBLIC Threads::Threads)
 
-# Optional integrations: -DWITH_INTEGRATIONS=ON
-#   PostgreSQL (libpq), libcurl (REST transport), protobuf/gRPC (sync.proto)
-option(WITH_INTEGRATIONS "Enable PostgreSQL / curl / gRPC integrations" OFF)
-if(WITH_INTEGRATIONS)
-  find_package(PostgreSQL REQUIRED)
-  find_package(CURL REQUIRED)
-  find_package(Protobuf REQUIRED)
-  find_package(gRPC REQUIRED)
-  protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS proto/sync.proto)
-  target_sources(auth_core PRIVATE
-    src/postgres_repository.cpp src/curl_transport.cpp ${PROTO_SRCS})
-  target_link_libraries(auth_core PRIVATE
-    PostgreSQL::PostgreSQL CURL::libcurl gRPC::grpc++)
+if(GEO_WERROR)
+  target_compile_options(geo_core PRIVATE -Werror)
 endif()
 
-add_executable(authd src/main.cpp)
-target_link_libraries(authd PRIVATE auth_core)
+if(GEO_SANITIZE)
+  target_compile_options(geo_core PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+  target_link_options(geo_core PUBLIC -fsanitize=address,undefined)
+endif()
+
+add_executable(geod src/main.cpp)
+target_link_libraries(geod PRIVATE geo_core)
+target_compile_options(geod PRIVATE -Wall -Wextra -Wpedantic)
 
 enable_testing()
-add_executable(auth_core_tests tests/test_core.cpp)
-target_link_libraries(auth_core_tests PRIVATE auth_core)
-add_test(NAME auth_core_tests COMMAND auth_core_tests)
+add_executable(geo_tests tests/test_geo.cpp)
+target_link_libraries(geo_tests PRIVATE geo_core)
+target_compile_options(geo_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME geo_tests COMMAND geo_tests)
+set_tests_properties(geo_tests PROPERTIES TIMEOUT 120)
+
+# The auth core prototype is a separate, self-contained mini-project.
+# It is off by default: it shares the `auth` namespace and has its own
+# CMakeLists, so it is added only when explicitly requested.
+if(GEO_BUILD_AUTH_CORE)
+  add_subdirectory(prototypes/auth-core)
+endif()
